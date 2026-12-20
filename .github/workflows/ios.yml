@@ -1,6 +1,8 @@
-# Builds the unsigned iPhone app on a GitHub Mac. Started by hand only: Mac minutes of a private repository are few.
+# Builds the unsigned iPhone app on a GitHub Mac at every push. (In a private repository remove `push`: Mac minutes are few there.)
 name: iPhone app
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       tests:
@@ -24,7 +26,7 @@ jobs:
       # build; its message becomes an annotation, which can be read without signing in.
       - name: Core tests
         id: tests
-        if: ${{ inputs.tests }}
+        if: ${{ github.event_name == 'push' || inputs.tests }}
         continue-on-error: true
         run: |
           set -o pipefail
