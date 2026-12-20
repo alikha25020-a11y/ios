@@ -65,6 +65,45 @@ private struct GlassSurfaceModifier<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// Clear glass circle with a fine bright rim for the call screen (lighter than the background).
+private struct CallGlassCircleModifier: ViewModifier {
+    let interactive: Bool
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let increased = contrast == .increased
+        let rim = Circle().strokeBorder(
+            LinearGradient(
+                colors: [.white.opacity(increased ? 0.55 : 0.34), .white.opacity(increased ? 0.28 : 0.14)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            lineWidth: increased ? 1.0 : 0.6
+        )
+        if #available(iOS 26, *) {
+            content
+                .background(Color.white.opacity(0.10), in: Circle())
+                .glassEffect(interactive ? .regular.interactive() : .regular, in: Circle())
+                .overlay(rim)
+        } else if reduceTransparency {
+            content
+                .background(Color.white.opacity(0.24), in: Circle())
+                .overlay(rim)
+        } else {
+            content
+                .background {
+                    ZStack {
+                        Circle().fill(.ultraThinMaterial)
+                        Circle().fill(Color.white.opacity(increased ? 0.22 : 0.14))
+                    }
+                }
+                .overlay(rim)
+        }
+    }
+}
+
 /// Groups neighbouring floating glass elements so they blend together on iOS 26+.
 struct GlassGroup<Content: View>: View {
     let spacing: CGFloat?
@@ -95,6 +134,11 @@ extension View {
     /// Floating circle surface: interactive Liquid Glass on iOS 26+, ultraThinMaterial with hairline border earlier.
     func glassCircle(tint: Color? = nil, interactive: Bool = true) -> some View {
         modifier(GlassSurfaceModifier(shape: Circle(), tint: tint, interactive: interactive))
+    }
+
+    /// Clear glass circle with a fine bright rim for the call screen (lighter than the background).
+    func callGlassCircle(interactive: Bool = true) -> some View {
+        modifier(CallGlassCircleModifier(interactive: interactive))
     }
 
     /// Associates a glass element with an identity in a shared namespace so appearing/disappearing capsules morph on iOS 26+.

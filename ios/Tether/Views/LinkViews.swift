@@ -10,6 +10,7 @@ struct LinkView: View {
     @State private var scanning = false
     @State private var confirmUnpair = false
     @State private var reporting = false
+    @State private var showLicences = false
     #if DEBUG
     @State private var demoActionRan = false
     #endif
@@ -252,12 +253,30 @@ struct LinkView: View {
                         Button("Unpair", role: .destructive) { confirmUnpair = true }
                             .accessibilityIdentifier("link.unpair")
                     }
-                } footer: {
-                    Text("Based on Tether (MIT)")
                 }
                 #if DEBUG
                 DeveloperSection()
                 #endif
+                Section {
+                    VStack(spacing: 6) {
+                        Text("Simpol by SLATT")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button {
+                            showLicences = true
+                        } label: {
+                            Text("Open-source licences")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .underline()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("link.licences")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+                    .listRowBackground(Color.clear)
+                }
             }
             .accessibilityIdentifier("link.list")
             #if DEBUG
@@ -297,6 +316,7 @@ struct LinkView: View {
             }
             .modifier(LinkTabCapsulesModifier(enabled: !isSheet))
             .navigationDestination(isPresented: $reporting) { ProblemReportView() }
+            .navigationDestination(isPresented: $showLicences) { LicencesView() }
             .onAppear { model.refreshNet() }
             .onChangeCompat(of: model.linkState.isConnected) { up in if up { model.refreshNet() } }
             // Full screen: nothing of Link shows around or behind the camera.

@@ -58,3 +58,66 @@ jobs:
           path: dist/*.ipa
           retention-days: 14
           if-no-files-found: error
+  # Pictures of the main screens from the Simulator (demo data of the Debug build), to compare with Apple's own app.
+  shots:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Newest Xcode
+        run: |
+          x=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$x"
+      - name: Build for the Simulator
+        run: |
+          set -o pipefail
+          brew install xcodegen && cd ios && xcodegen generate --quiet
+          xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath simbuild -skipMacroValidation CODE_SIGNING_ALLOWED=NO build -quiet 2>&1 | tee build.log || {
+            grep -E "error:" build.log | sort -u | head -8 | cut -c1-400 | sed 's/^/::error title=simulator build::/'; exit 1; }
+      - name: Screenshots
+        run: |
+          rt=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and x['platform']=='iOS'];print(max(r,key=lambda x:[int(v) for v in x['version'].split('.')])['identifier'])")
+          dt=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys,re;d=[x for x in json.load(sys.stdin)['devicetypes'] if re.fullmatch(r'iPhone \d+',x['name'])];print(max(d,key=lambda x:int(x['name'].split()[1]))['identifier'])")
+          echo "::notice title=simulator::$dt $rt"
+          id=$(xcrun simctl create shots "$dt" "$rt"); xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl status_bar "$id" override --time 21:03 --batteryLevel 90 --batteryState discharging --cellularBars 3
+          app=$(ls -d ios/simbuild/Build/Products/Debug-iphonesimulator/*.app | grep -v Runner | head -1)
+          b=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          xcrun simctl install "$id" "$app"; for p in microphone contacts; do xcrun simctl privacy "$id" grant $p "$b" || true; done
+          mkdir -p out/shots
+          shot() { n=$1; shift; xcrun simctl terminate "$id" "$b" 2>/dev/null || true; xcrun simctl launch "$id" "$b" -TetherDemo "$@" > /dev/null; sleep 9; xcrun simctl io "$id" screenshot "out/shots/$n.png"; }
+          xcrun simctl ui "$id" appearance dark; shot warmup -TetherDemoRecents; rm out/shots/warmup.png
+          shot call-dialing -TetherDemoCall -TetherDemoDialing
+          shot call-active -TetherDemoCall
+          shot call-keypad -TetherDemoCall -TetherDemoKeypad
+          shot recents -TetherDemoRecents; shot keypad -TetherDemoKeypad 254; shot contacts -TetherDemoContacts; shot messages -TetherDemoMessages
+          shot link -TetherDemoPhoneTools; shot favourites
+          shot recents-fa -TetherDemoRecents -AppleLanguages '(fa)' -AppleLocale fa_IR; shot call-fa -TetherDemoCall -AppleLanguages '(fa)' -AppleLocale fa_IR
+          xcrun simctl ui "$id" appearance light; shot recents-light -TetherDemoRecents; shot keypad-light -TetherDemoKeypad
+          (cd out/shots && for f in *.png; do sips -Z 1400 "$f" > /dev/null; done; ls -la)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shots
+          path: out/shots
+          retention-days: 14
+  # The branch `out` holds only the newest result, so that it can be fetched without signing in to GitHub.
+  publish:
+    needs: [build, shots]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: got
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd got && find . -type f | head -40 && echo "${{ github.sha }}" > commit.txt
+          git init -q -b out && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -q -m "Result of ${{ github.sha }}"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" out

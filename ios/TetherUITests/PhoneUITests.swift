@@ -52,7 +52,7 @@ final class PhoneUITests: TetherUITestCase {
         openTab("Recents")
         tap(element("recent.1"))
         wait(element("incall.end"), "tapping a call in Recents did not open the call screen")
-        XCTAssertEqual(element("incall.status").label, "calling…")
+        XCTAssertEqual(element("incall.status").label, "Calling mobile…")
         wait(text("Daniel Brooks"))
     }
 
@@ -90,7 +90,7 @@ final class PhoneUITests: TetherUITestCase {
         for k in ["1", "2", "3"] { tap(element("key.\(k)")) }
         tap(element("keypad.call"))
         wait(element("incall.end"), "the call button did not open the call screen")
-        XCTAssertEqual(element("incall.status").label, "calling…")
+        XCTAssertEqual(element("incall.status").label, "Calling…")
         tap(element("incall.end"))
         waitGone(element("incall.end"), "End did not close the call screen")
         wait(element("key.1"), "End did not return to the Keypad")
