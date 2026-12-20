@@ -551,6 +551,7 @@ final class CallController: NSObject {
 
     /// Link lost: we can no longer control the calls, so end them here (they continue on the Android phone).
     func linkLost() {
+        if AppModel.demoMode { return }   // the demo's call has no link to lose (the Simulator has no Bluetooth)
         finishEndTone(reportEnd: true)
         for (_, uuid) in uuids { reportEnded(uuid, .failed) }
         uuids.removeAll(); cids.removeAll(); lastState.removeAll(); info.removeAll(); remote.removeAll()
@@ -689,7 +690,7 @@ extension CallController: CXProviderDelegate {
 
     nonisolated func providerDidReset(_ provider: CXProvider) {
         MainActor.assumeIsolatedCompat {
-            guard provider === self.provider else { return }
+            guard provider === self.provider, !AppModel.demoMode else { return }
             if let t = self.toneCall { t.task.cancel(); self.toneCall = nil; self.model.audio.endTone = nil }
             self.uuids.removeAll(); self.cids.removeAll(); self.lastState.removeAll(); self.info.removeAll()
             self.pendingOutgoing = nil; self.mirrored.removeAll(); self.answeredHere.removeAll()

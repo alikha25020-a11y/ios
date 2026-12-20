@@ -9,10 +9,6 @@ struct RootView: View {
 
     /// The Link sheet is still on screen (also while it slides away): iOS drops a full-screen cover presented meanwhile.
     @State private var linkSheetUp = false
-    /// The call screen's cover is asked for / really on screen. iOS can drop a presentation asked for while the window is
-    /// still coming up (the app opened by answering a call); then it is asked for again, see `syncCallCover`.
-    @State private var callCover = false
-    @State private var callCoverUp = false
 
     private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
@@ -93,15 +89,11 @@ struct RootView: View {
                 .onAppear { linkSheetUp = true }
                 .onDisappear { linkSheetUp = false }
         }
-        .onAppear { syncCallCover(showCallCover) }
-        .onChangeCompat(of: showCallCover) { syncCallCover($0) }
-        .fullScreenCover(isPresented: Binding(get: { callCover },
-                                              set: { callCover = $0; if !$0 && callCoverUp { model.showCallScreen = false } })) {
+        .fullScreenCover(isPresented: Binding(get: { showCallCover },
+                                              set: { model.showCallScreen = $0 })) {
             // Presented content does not always inherit environment objects: pass them explicitly.
             // InCallView stays dark as in iOS.
             InCallView().environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
-                .onAppear { callCoverUp = true }
-                .onDisappear { callCoverUp = false }
         }
         .sheet(isPresented: Binding(get: { showUssdMain }, set: { if !$0 { model.closeUssd() } })) {
             UssdSheet().environment(\.appModel, AppModel.shared).appTheme()
@@ -110,22 +102,6 @@ struct RootView: View {
         .appTheme()
         .task {
             if !model.isPaired { router.tab = .link }
-        }
-    }
-
-    /// Follows the model at once; a cover that did not come up is asked for again for a few seconds.
-    private func syncCallCover(_ wanted: Bool) {
-        callCover = wanted
-        guard wanted else { return }
-        Task { @MainActor in
-            for _ in 0..<6 {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                guard model.showCallScreen, model.callScreen != nil, !linkSheetUp, !callCoverUp else { return }
-                callCover = false
-                try? await Task.sleep(nanoseconds: 50_000_000)
-                guard model.showCallScreen, model.callScreen != nil, !linkSheetUp else { return }
-                callCover = true
-            }
         }
     }
 }
