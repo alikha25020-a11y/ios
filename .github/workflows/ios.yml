@@ -95,8 +95,6 @@ jobs:
           shot call-keypad $L -TetherDemoCall -TetherDemoKeypad
           shot call-over-link -TetherDemoCall
           shot call-fa $L -TetherDemoCall -AppleLanguages '(fa)' -AppleLocale fa_IR
-          shot recents $L -TetherDemoRecents; shot keypad $L -TetherDemoKeypad 254; shot link $L -TetherDemoPhoneTools
-          shot recents-fa $L -TetherDemoRecents -AppleLanguages '(fa)' -AppleLocale fa_IR
           (cd out/shots && for f in *.png; do sips -Z 1400 "$f" > /dev/null; done; ls -la)
       - uses: actions/upload-artifact@v7
         with:
