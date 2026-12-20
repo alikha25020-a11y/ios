@@ -6,12 +6,13 @@ final class ContactsUITests: TetherUITestCase {
 
     func testListAndFavourites() {
         launch()
-        openTab("Contacts")
-        wait(element("contacts.list"))
-        wait(text("Favourites"), "no Favourites section")
+        openTab("Favourites")
+        wait(element("favourites.list"))
         wait(element("favourite.info.0"))
         XCTAssertTrue(element("favourite.info.1").exists)
         XCTAssertFalse(element("favourite.info.2").exists, "a contact that is not starred is a favourite")
+        openTab("Contacts")
+        wait(element("contacts.list"))
         for id in [0, 1, 2, 3, 50] { wait(element("contact.\(id)"), "contact \(id) missing") }
     }
 
@@ -49,7 +50,7 @@ final class ContactsUITests: TetherUITestCase {
 
     func testFavouriteInfoOpensTheContact() {
         launch()
-        openTab("Contacts")
+        openTab("Favourites")
         tap(element("favourite.info.0"))
         wait(element("contact.detail"))
         wait(text("Sara Ahmadi"))
@@ -84,7 +85,6 @@ final class ContactsUITests: TetherUITestCase {
         field.typeText("Dan")
         wait(element("contact.1"))
         XCTAssertFalse(element("contact.2").exists, "search shows a contact that does not match")
-        XCTAssertFalse(text("Favourites").exists, "Favourites stay while searching")
     }
 
     func testPlusMenuOffersNewContactAndImport() {

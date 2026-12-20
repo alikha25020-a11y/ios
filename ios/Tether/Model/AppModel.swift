@@ -155,6 +155,14 @@ final class AppModel {
 
     private(set) var nameIndex: [String: String] = [:]
     private(set) var photoIndex: [String: String] = [:]
+    private(set) var phoneLabelIndex: [String: String] = [:]
+    private(set) var contactIdIndex: [String: Int64] = [:]
+    private(set) var t9Index: T9Index = T9Index()
+    @PerceptionIgnored private var t9BuildGeneration = 0
+    private(set) var contactsRevision = 0
+    private(set) var recentsRevision = 0
+    /// Most recently dialled number in this session (used when tapping Call on an empty Keypad).
+    var lastDialedNumber: String?
 
     private init() {
         data = AppModel.demoMode || AppModel.runningTests ? Snapshot() : store.load()
@@ -174,6 +182,7 @@ final class AppModel {
     #if DEBUG
     func injectDemo(sms: [Sms], contacts: [Contact], recents: [CallEntry], status: StatusBody, lists: BlockLists? = nil) {
         data.sms = sms; data.contacts = contacts; data.recents = recents; data.lastStatus = status; data.lists = lists
+        recentsRevision &+= 1
         rebuildIndex()
         if AppModel.demoLinked {
             if ProcessInfo.processInfo.arguments.contains("-TetherDemoSearching") {
@@ -236,6 +245,16 @@ final class AppModel {
 
     func name(for number: String) -> String? { nameIndex[PhoneNumber.matchKey(number)] }
     func photo(for number: String) -> String? { photoIndex[PhoneNumber.matchKey(number)] }
+    func phoneLabel(for number: String) -> String? { phoneLabelIndex[PhoneNumber.matchKey(number)] }
+    func contact(for number: String) -> Contact? {
+        guard let id = contactIdIndex[PhoneNumber.matchKey(number)] else { return nil }
+        return data.contacts.first { $0.id == id }
+    }
+    /// Last dialled number (this session, or newest outgoing call in Recents).
+    var redialNumber: String? {
+        if let last = lastDialedNumber, !last.isEmpty { return last }
+        return data.recents.first(where: { $0.type == 2 && !$0.num.isEmpty })?.num
+    }
     /// A contact's name, else the number in a left-to-right isolate (so "+98…" keeps its plus sign in Persian layout).
     func displayName(_ number: String) -> String { name(for: number) ?? (number.isEmpty ? String(localized: "Unknown") : "\u{2066}\(formatted(number))\u{2069}") }
     /// Country national numbers belong to: the default SIM's (from the Android phone), else this iPhone's region.
@@ -348,6 +367,7 @@ final class AppModel {
         send(MsgType.callsDelete, CallsDelete(ids: ids), expectReply: true)
         let gone = Set(ids)
         data.recents.removeAll { gone.contains($0.id) }
+        recentsRevision &+= 1
         persist()
     }
 
@@ -355,6 +375,7 @@ final class AppModel {
         guard requireLink() else { return }
         send(MsgType.callsDelete, CallsDelete(all: true), expectReply: true)
         data.recents = []
+        recentsRevision &+= 1
         persist()
     }
 
@@ -397,17 +418,40 @@ final class AppModel {
 
     private func rebuildIndex() {
         if !AppModel.runningTests { contactsMirror.contactsChanged(data.contacts) }
-        var n: [String: String] = [:], p: [String: String] = [:]
+        var n: [String: String] = [:], p: [String: String] = [:], l: [String: String] = [:], cid: [String: Int64] = [:]
         for c in data.contacts {
             for ph in c.phones {
                 let k = PhoneNumber.matchKey(ph.n)
                 guard !k.isEmpty else { continue }
                 n[k] = c.name
+                cid[k] = c.id
+                if let custom = ph.label?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                    l[k] = custom
+                } else if !ph.type.isEmpty {
+                    l[k] = ph.type
+                }
                 if let photo = c.photo { p[k] = photo }
             }
         }
         nameIndex = n
         photoIndex = p
+        phoneLabelIndex = l
+        contactIdIndex = cid
+        contactsRevision &+= 1
+        t9BuildGeneration &+= 1
+        let contacts = data.contacts
+        if contacts.count < 200 {
+            t9Index = T9Index(contacts: contacts)
+        } else {
+            let gen = t9BuildGeneration
+            Task.detached(priority: .utility) { [weak self] in
+                let built = T9Index(contacts: contacts)
+                await MainActor.run {
+                    guard let self, self.t9BuildGeneration == gen else { return }
+                    self.t9Index = built
+                }
+            }
+        }
     }
 
     /// Every control message this app sends goes out here (the call controller's too); returns the request id.
@@ -436,9 +480,10 @@ final class AppModel {
         smsIndex = [:]; pendingSms = [:]; incrementalSync = false
         net = nil; netPending = nil; ussdResult = nil; ussdPending = false; finding = false; phoneToolError = nil
         ussdLines = []; ussdSessionOpen = false; showUssd = false
-        lastError = nil; selftest = nil; syncing = false; openThread = nil
+        lastError = nil; selftest = nil; syncing = false; openThread = nil; lastDialedNumber = nil
         importTimeout?.cancel(); contactImport = nil
         extensions.linkDown(); extensionPort.isUp = false; extensionLine = nil
+        recentsRevision &+= 1
         rebuildIndex()
     }
 
@@ -448,6 +493,7 @@ final class AppModel {
         lastError = nil
         data = Snapshot()
         store.wipe()
+        recentsRevision &+= 1
         rebuildIndex()
         link.pair(with: code)
     }
@@ -456,6 +502,7 @@ final class AppModel {
         link.unpair()
         data = Snapshot()
         store.wipe()
+        recentsRevision &+= 1
         rebuildIndex()
     }
 
@@ -534,6 +581,7 @@ final class AppModel {
     }
 
     func dial(_ number: String, sub: Int?) {
+        if !number.isEmpty { lastDialedNumber = number }
         calls.startOutgoing(number: number, sub: sub)
     }
 
@@ -849,6 +897,7 @@ final class AppModel {
                 let d = try Control.body(CallsDeleted.self, from: payload)
                 if d.ok {
                     if d.all == true { data.recents = [] } else { let g = Set(d.ids); data.recents.removeAll { g.contains($0.id) } }
+                    recentsRevision &+= 1
                     persist()
                 } else {
                     lastError = String(localized: "Not deleted") + (d.err.map { ": \($0)" } ?? "")
@@ -871,6 +920,7 @@ final class AppModel {
                 let goneSms = data.sms.filter { $0.id > 0 && !SyncIds.contains(s.sms, $0.id) }.map(\.id)
                 data.recents.removeAll { !SyncIds.contains(s.calls, $0.id) }
                 if !goneSms.isEmpty { applyDeleted(ids: goneSms, thread: nil) }
+                if data.recents.count != before.1 { recentsRevision &+= 1 }
                 if (data.sms.count, data.recents.count) != before { persist() }
             case MsgType.smsNew:
                 let b = try Control.body(SmsNew.self, from: payload)
@@ -922,6 +972,7 @@ final class AppModel {
                 data.recents = byId.values.sorted { $0.date > $1.date }
                 if data.recents.count > 3000 { data.recents.removeLast(data.recents.count - 3000) }
                 if firstCallSync && !b.more { data.recentsSeenUpTo = data.recents.map(\.id).max() ?? 0 }
+                recentsRevision &+= 1
                 persist()
                 Notifications.shared.updateBadge(unreadTotal + missedCount)
             case MsgType.callState:

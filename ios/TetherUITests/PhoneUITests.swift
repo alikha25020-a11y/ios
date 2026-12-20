@@ -81,7 +81,12 @@ final class PhoneUITests: TetherUITestCase {
     func testKeypadCallButtonStartsTheCallScreenAndEndReturns() {
         launch()
         openTab("Keypad")
-        XCTAssertFalse(element("keypad.call").isEnabled, "the call button is on without a number")
+        // Tapping Call with an empty number fills in the last dialled number (demo outgoing call).
+        tap(element("keypad.call"))
+        let number = element("keypad.number")
+        XCTAssertFalse(number.label.filter(\.isNumber).isEmpty, "tapping Call on an empty Keypad did not fill the last dialled number")
+        // Clear by holding Delete, then type a fresh number and call.
+        hold(element("keypad.delete"))
         for k in ["1", "2", "3"] { tap(element("key.\(k)")) }
         tap(element("keypad.call"))
         wait(element("incall.end"), "the call button did not open the call screen")

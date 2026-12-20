@@ -108,7 +108,7 @@ struct ContactImportView: View {
         return Button { chosen.formSymmetricDifference([c.id]) } label: {
             HStack(spacing: 12) {
                 Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.title3)
-                    .foregroundStyle(picked ? Color("AccentColor") : Color.secondary)
+                    .foregroundStyle(picked ? Color.accentColor : Color.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: c.name).foregroundStyle(Color.primary)
                     if let number = c.phones.first?.n {

@@ -84,7 +84,7 @@ final class ContactsMirror {
     func turnOn(_ contacts: [Contact], done: @escaping (Bool) -> Void) {
         store.requestAccess(for: .contacts) { granted, _ in
             Task { @MainActor in
-                if granted { self.lastHash = nil; self.run(contacts) } else { self.setStatus(String(localized: "Contacts access was refused: allow it in Settings › Cellular › Contacts.")) }
+                if granted { self.lastHash = nil; self.run(contacts) } else { self.setStatus(String(localized: "Contacts access was refused: allow it in Settings › Simpol › Contacts.")) }
                 done(granted)
             }
         }
@@ -119,7 +119,7 @@ final class ContactsMirror {
                 if !plan.isEmpty { state = try self.apply(plan, state: state) }
                 Self.save(state)
                 let n = state.entries.count
-                Task { @MainActor in self.setStatus(String(localized: "\(n) contacts from the Android phone in the Tether group")) }
+                Task { @MainActor in self.setStatus(String(localized: "\(n) contacts from the Android phone in the Simpol group")) }
             } catch {
                 Task { @MainActor in self.setStatus(String(localized: "Could not copy contacts: \(error.localizedDescription)")) }
             }
@@ -176,7 +176,7 @@ final class ContactsMirror {
     nonisolated private func ensureGroup(_ state: inout State) throws -> CNGroup {
         if let g = state.group, let found = try? store.groups(matching: CNGroup.predicateForGroups(withIdentifiers: [g])).first { return found }
         let g = CNMutableGroup()
-        g.name = "Tether"
+        g.name = "Simpol"
         let req = CNSaveRequest()
         req.add(g, toContainerWithIdentifier: nil)
         try store.execute(req)

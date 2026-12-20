@@ -1,2 +1,30 @@
 /* English is the development language: keys are the English text. */
 "Code %@" = "Code %@";
+
+/* Simpol, themes, Favourites, Recents detail, Keypad */
+"Simpol" = "Simpol";
+"Appearance" = "Appearance";
+"Theme" = "Theme";
+"System" = "System";
+"Light" = "Light";
+"Dark" = "Dark";
+"Accent colour" = "Accent colour";
+"Green" = "Green";
+"Blue" = "Blue";
+"Orange" = "Orange";
+"Pink" = "Pink";
+"Purple" = "Purple";
+"Graphite" = "Graphite";
+"No Favourites" = "No Favourites";
+"Tap + to add contacts you call often." = "Tap + to add contacts you call often.";
+"Info" = "Info";
+"Call History" = "Call History";
+"Incoming" = "Incoming";
+"Outgoing" = "Outgoing";
+"Declined" = "Declined";
+"View Contact" = "View Contact";
+"Add to Contacts" = "Add to Contacts";
+"Add Number" = "Add Number";
+"Keep Simpol open in the app switcher so calls and messages stay connected." = "Keep Simpol open in the app switcher so calls and messages stay connected.";
+"Based on Tether (MIT)" = "Based on Tether (MIT)";
+"The Android phone is not connected. Keep it nearby and open Link, then call from the Keypad." = "The Android phone is not connected. Keep it nearby and open Link, then call from the Keypad.";

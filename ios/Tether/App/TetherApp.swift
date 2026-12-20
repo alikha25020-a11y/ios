@@ -35,10 +35,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @MainActor @Perceptible
 final class Router {
     static let shared = Router()
-    var tab: Tab = .messages
+    var tab: Tab = .messages {
+        didSet { if tab != .link { lastMainTab = tab } }
+    }
+    var lastMainTab: Tab = .messages
     var openThread: Int64?
 
-    enum Tab: Hashable { case recents, contacts, keypad, messages, link }
+    enum Tab: Hashable { case favourites, recents, contacts, keypad, messages, link }
+
+    func openLink() { tab = .link }
+    func closeLink() { if tab == .link { tab = lastMainTab } }
 
     func open(thread: Int64) {
         tab = .messages
@@ -136,6 +142,7 @@ struct TetherApp: App {
         RootView()
             .environment(\.appModel, AppModel.shared)
             .environment(\.router, Router.shared)
+            .environment(\.theme, ThemeSettings.shared)
             .onOpenURL { Router.shared.open(url: $0) }
             .onContinueUserActivity("INStartCallIntent") { Router.shared.continueActivity($0) }
             .onContinueUserActivity("INStartAudioCallIntent") { Router.shared.continueActivity($0) }

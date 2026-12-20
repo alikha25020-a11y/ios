@@ -14,17 +14,17 @@ final class RichTextCache {
     /// Internal schemes our bubbles handle themselves (see `RichTextAction`).
     static let codeScheme = "tether-code", phoneScheme = "tether-phone", addressScheme = "tether-address"
 
-    func entry(for m: Sms, mine: Bool) -> Entry {
-        let key = "\(m.id)|\(mine ? 1 : 0)|\(m.body.count)|\(m.body.hashValue)"
+    func entry(for m: Sms, mine: Bool, accent: Color = .accentColor, accentKey: String = "") -> Entry {
+        let key = "\(m.id)|\(mine ? 1 : 0)|\(accentKey)|\(m.body.count)|\(m.body.hashValue)"
         if let e = cache[key] { return e }
         if cache.count > 3000 { cache.removeAll(keepingCapacity: true) }
         let parsed = MessageText.parse(m.body)
-        let e = Entry(text: Self.render(parsed, mine: mine), parsed: parsed)
+        let e = Entry(text: Self.render(parsed, mine: mine, accent: accent), parsed: parsed)
         cache[key] = e
         return e
     }
 
-    static func render(_ p: ParsedMessage, mine: Bool) -> AttributedString {
+    static func render(_ p: ParsedMessage, mine: Bool, accent: Color = .accentColor) -> AttributedString {
         var a = AttributedString(p.text)
         for s in p.styles {
             guard let r = Range(s.range, in: a) else { continue }
@@ -35,8 +35,8 @@ final class RichTextCache {
             if s.style.contains(.mono) { intent.insert(.code) }
             a[r].inlinePresentationIntent = intent
         }
-        // Links read on both bubbles: white on the green (sent) one, the accent teal on the grey one.
-        let linkColor: Color = mine ? .white : Color("AccentColor")
+        // Links read on both bubbles: white on the green (sent) one, the app accent on the grey one.
+        let linkColor: Color = mine ? .white : accent
         for e in p.entities {
             guard let r = Range(e.range, in: a) else { continue }
             switch e.kind {
@@ -52,7 +52,7 @@ final class RichTextCache {
             case .code(let code):
                 a[r].link = URL(string: "\(codeScheme):\(code)")
                 a[r].inlinePresentationIntent = (a[r].inlinePresentationIntent ?? []).union(.stronglyEmphasized)
-                a[r].backgroundColor = mine ? Color.black.opacity(0.22) : Color("AccentColor").opacity(0.28)
+                a[r].backgroundColor = mine ? Color.black.opacity(0.22) : accent.opacity(0.24)
                 a[r].kern = 1.2
                 a[r].foregroundColor = mine ? .white : .primary
                 continue

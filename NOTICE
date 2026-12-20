@@ -1,7 +1,12 @@
 Tether
 Copyright (c) 2026 The Tether authors. Licensed under the MIT License (see LICENSE).
 
-Tether's source code contains no third-party code. The Android apps are built with these libraries, fetched by
+The file-transfer extension (`x.tether.files`: `android/core/src/main/java/app/tether/core/ext/FilesExtension.kt`,
+its tests, `ExtensionRegistry.setEnabled`, protocol §7.10 and `protocol/fixtures/x.tether.files*.json`) is adapted
+from Pol (https://github.com/eblis67/pol), Copyright (c) 2026 The Tether authors, licensed under the MIT License
+(same licence text as `LICENSE`).
+
+The Android apps are built with these libraries, fetched by
 Gradle at build time and included in the APKs you build (the Android client, `android/client`, uses only Concentus,
 ZXing core and the Kotlin standard library from this list):
 

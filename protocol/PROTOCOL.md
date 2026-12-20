@@ -520,3 +520,86 @@ Link diagnostics, registered on every side (the Android phone, the iPhone, the A
 The asker gets the control round trip (`now − ts`) and the clock offset (`at − (ts + rtt / 2)`); a larger `data` measures
 throughput within the size limit. A message with neither `id` nor `re` is ignored. A test message type that no build
 registers, `x.org.example.unknown`, pins rule 3 in the fixtures.
+
+### 7.10 Built-in: `x.tether.files` (version 1)
+
+File and photo transfer between the two paired devices. The sealed session (§4) carries only the negotiation;
+the bytes themselves move over a short-lived TCP connection on the local network the two devices already share
+(the same Wi-Fi, or the Android phone's hotspot), encrypted with a one-time key derived for this transfer. Nothing
+leaves the two devices: no server, no account, and the receiver listens only while an accepted transfer awaits
+its peer.
+
+**Types.** `tid` is one transfer: 16 random bytes, base64url. A file `name` is a basename only (no `/`, no `\`,
+never `.` or `..`, no ASCII control characters `0x00`–`0x1F` or `0x7F`, at most 255 UTF-8 bytes); a listing
+`path`, when present, is slash-separated valid basenames (no leading or trailing `/`, no `\`, at most 1 024
+UTF-8 bytes). A receiver refuses a transfer or listing whose names or path break this with
+`x.tether.files.error` `code: "protocol"`. `sha256` is the file's SHA-256 (32 bytes, base64url). Either side may
+offer; the other side is the receiver of the bytes.
+
+| Type | Direction | Body |
+| --- | --- | --- |
+| `x.tether.files` (offer page) | sender → receiver | `{tid, page, pages, key1, files}`: `files` is `[{name, size, sha256}]`, `key1` the sender's 16-byte key salt (below). Pages of one `tid` are sent in order; only the last page carries an `id`, so only it is answered |
+| `x.tether.files.list` with `id` (request) | either → either | `{path?, page}`: a directory or media listing of the other device (`path` omitted: its shared roots) |
+| `x.tether.files.list` with `re` (answer) | | `{entries, page, pages}`: `entries` is `[{name, size, kind}]`, `kind` `"file"` or `"dir"` |
+| `x.tether.files.accept` with `re` | receiver → sender | `{tid, host, port, key2, have}`: where the receiver listens (its local-network address), its 16-byte key salt, and `have`: `[{name, have}]`, the non-zero staged bytes it already holds of each file (empty when none) |
+| `x.tether.files.decline` with `re` | receiver → sender | `{tid, why?}` |
+| `x.tether.files.done` | receiver → sender | `{tid, files, bytes}`: every offered file arrived and verified |
+| `x.tether.files.cancel` | either → either | `{tid, why?}`: the transfer is abandoned; staged partial bytes remain for a later resume, nothing unverified is committed |
+| `x.tether.files.error` | either → either | `{tid, code, msg?}`: a transfer failed outside an answer. Codes: `busy`, `checksum`, `io`, `key`, `offset`, `protocol`, `timeout` |
+
+Refusals of a request itself (unknown type, too large, a handler that threw) still use §7.4's `error`; an `error`
+answering the offer's last page means the offer was refused, like a decline. Offer and listing pages target an
+encoded weight of 11 000 bytes normally (under §7.3's 16 KiB) and 1 400 bytes while call audio runs on the link
+(under §7.3's 2 KiB). At most one transfer per link at a time: a second offer while one is open is ignored, and
+its sender is told `x.tether.files.error` `code: "busy"`. Duplicate `accept` messages for an already-started
+transfer are ignored. An offer not accepted within 120 s is dead (accepting it reports `timeout`; an unanswered
+outgoing offer also expires after 120 s).
+
+**Key derivation.** The traffic keys are never the link keys (§4) and are never reused. Each side contributes a
+fresh 16-byte salt inside the sealed session: the sender's `key1` in the offer, the receiver's `key2` in the
+accept. Both sides then compute, with `th` the session's 32-byte transcript hash (§3, known to both sides, never
+sent):
+
+```
+okm = HKDF-SHA256(salt = th, ikm = key1 ‖ key2, info = "tether/1 x.tether.files" ‖ 0x00 ‖ tid, 64 bytes)
+sender → receiver key = okm[0..32]      receiver → sender key = okm[32..64]
+```
+
+A side that cannot get its session's `th` from its host cannot offer or accept: it answers with
+`x.tether.files.error` `code: "key"`.
+
+**The TCP session.** The receiver listens on `host`:`port` from its accept (an ephemeral port, backlog 1, bound
+to the local-network interface) for one connection, for at most 120 s. Frames are §2 records sealed with the §4
+record layer under the derived keys (channel byte 0), so counters, nonces and authentication are exactly §4's;
+any other channel byte is rejected as `protocol`. The plaintext of each frame is one frame byte and a payload:
+
+| Byte | Name | Payload |
+| --- | --- | --- |
+| 0x01 | HELLO | `{tid}` (JSON): the sender's first frame; any other `tid` or failed auth closes the connection (`protocol`) |
+| 0x02 | FILE | `{i, name, size, off}` (JSON): file `i` follows in offer order (`0..n-1`), starting at byte `off` |
+| 0x03 | DATA | raw chunk, 1 byte to 16 KiB, of the current file; never exceeding the remaining offered bytes |
+| 0x04 | ACK | `{i, ok, have}` (JSON), receiver → sender: the file is complete; `ok` says its SHA-256 matched the offer |
+| 0x05 | BYE | empty: the sender is done, after the last ACK; rejected as `protocol` if any offered file is missing or incomplete |
+| 0x06 | ERR | `{code}` (JSON): either side gives up; the connection closes |
+
+As soon as `HELLO` authenticates and matches `tid`, the receiver closes its listening socket so no second peer
+can connect during the transfer. Files arrive in offer order, one at a time, and the sender waits for each file's
+`ACK` before starting the next. Incoming bytes are written only to a staging area, never under the final name;
+when a file reaches its offered size, the receiver verifies its full SHA-256 (seeding the digest with any staged
+prefix on resume). Only when the digest matches is the file committed to its final name and ACKed `ok: true`;
+on a mismatch the staged data is discarded, the file is ACKed `ok: false`, and the receiver reports
+`x.tether.files.error` `code: "checksum"`. A `FILE` whose `off` is not the receiver's staged length is answered
+with `ERR` `offset` (a stale staged file longer than the offered size is discarded when accepting, so `have` is
+omitted and transfer starts at 0). When every offered file is ACKed `ok: true`, the receiver sends
+`x.tether.files.done`.
+
+**Limits.** At most 1 024 files in one transfer, each file at most 2^41 bytes, total offered size at most 2^41
+bytes (checked without integer overflow), plus an optional receiver byte quota (`maxBytes`; exceeding it fails
+with `io` before writing past the quota). `DATA` chunks are 1 byte to 16 KiB; received bytes never exceed the
+size in the offer. One transfer per link. A frame that does not open, a counter gap, a wrong channel, malformed
+JSON, an out-of-order or duplicate `FILE`, an oversized/empty `DATA` chunk, a premature `BYE` or an unknown
+frame byte closes the connection (the control channel reports `protocol`). Connecting, accepting and reading any
+frame are each bounded by timeouts (30 s connect, 120 s accept, 30 s per-frame idle deadline, reporting
+`timeout`). Cancelling or losing the link closes the TCP sockets and stops the transfer without sending a
+spurious `error`; staged partial bytes stay on the receiver for a later resume and are never shown under the
+final name until verified.

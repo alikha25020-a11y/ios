@@ -5,7 +5,7 @@ import XCTest
 final class PersianUITests: TetherUITestCase {
 
     /// What each tab shows first (the tab bar's order may be mirrored, so any button may open any of these).
-    private let tabScreens = ["recents.list", "contacts.list", "key.1", "messages.list", "link.peer"]
+    private let tabScreens = ["favourites.list", "recents.list", "contacts.list", "key.1", "messages.list"]
 
     func testEveryTabOpens() {
         launch(persian: true)
@@ -21,6 +21,9 @@ final class PersianUITests: TetherUITestCase {
         }
         XCTAssertEqual(opened, Set(tabScreens), "not every tab opened its screen")
         XCTAssertFalse(app.tabBars.buttons["Messages"].exists, "the tab bar is not translated")
+        // Link opens from the navigation bar gear button on iPhone.
+        openTab("اتصال")
+        wait(element("link.peer"), "Link did not open in Persian")
     }
 
     func testConversationOpensRightToLeft() {

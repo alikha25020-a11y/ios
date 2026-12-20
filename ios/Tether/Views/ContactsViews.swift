@@ -7,31 +7,26 @@ struct ContactsView: View {
     @State private var search = ""
     @State private var adding = false
     @State private var importing = false
+    @Namespace private var avatarNamespace
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
         NavigationStack {
             List {
-                // Favourites first, as in the Phone app (the Android phone's starred contacts).
-                if search.isEmpty && !model.favourites.isEmpty {
-                    Section("Favourites") {
-                        ForEach(model.favourites) { c in FavouriteRow(contact: c) }
-                    }
-                }
-                Section(search.isEmpty && !model.favourites.isEmpty ? "All Contacts" : "") {
-                    ForEach(filtered) { c in
-                        NavigationLink {
-                            ContactDetailView(contact: c)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Avatar(name: c.name, photo: c.photo, size: 36)
-                                Text(c.name)
-                                if c.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
-                            }
+                ForEach(filtered) { c in
+                    NavigationLink {
+                        ContactDetailView(contact: c)
+                            .zoomDestination(id: c.id, in: avatarNamespace)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Avatar(name: c.name, photo: c.photo, size: 36)
+                                .zoomSource(id: c.id, in: avatarNamespace)
+                            Text(c.name)
+                            if c.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
                         }
-                        .accessibilityIdentifier("contact.\(c.id)")
                     }
+                    .accessibilityIdentifier("contact.\(c.id)")
                 }
             }
             .listStyle(.plain)
@@ -44,17 +39,23 @@ struct ContactsView: View {
             .refreshable { model.requestSync() }
             .navigationTitle("Contacts")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Menu {
                         Button { hideKeyboard(); adding = true } label: { Label("New contact", systemImage: "person.badge.plus") }
                         Button { hideKeyboard(); importing = true } label: { Label("Import from iPhone", systemImage: "square.and.arrow.down") }
                     } label: { Image(systemName: "plus").accessibilityLabel(Text("Add")) }
                     .disabled(!model.linkState.isConnected)
                     .accessibilityIdentifier("contacts.add")
+                    LinkGearButton()
                 }
             }
-            .sheet(isPresented: $adding) { AddContactView().environment(\.appModel, AppModel.shared).environment(\.router, Router.shared) }
-            .sheet(isPresented: $importing) { ContactImportView().environment(\.appModel, AppModel.shared).environment(\.router, Router.shared) }
+            .floatingCapsules(tab: .contacts)
+            .sheet(isPresented: $adding) {
+                AddContactView().environment(\.appModel, AppModel.shared).environment(\.router, Router.shared).appTheme()
+            }
+            .sheet(isPresented: $importing) {
+                ContactImportView().environment(\.appModel, AppModel.shared).environment(\.router, Router.shared).appTheme()
+            }
             #if DEBUG
             .onAppear { if ProcessInfo.processInfo.arguments.contains("-TetherDemoImport") { importing = true } }   // screenshots
             #endif
@@ -173,7 +174,9 @@ struct ContactDetailView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button { model.setStarred(contact.id, !contact.starred) } label: {
-                    Image(systemName: contact.starred ? "star.fill" : "star").foregroundStyle(contact.starred ? .yellow : .accentColor)
+                    Image(systemName: contact.starred ? "star.fill" : "star")
+                        .foregroundStyle(contact.starred ? .yellow : .accentColor)
+                        .bounceSymbol(value: contact.starred)
                 }
                 .accessibilityLabel(Text(contact.starred ? "Remove from Favourites" : "Add to Favourites"))
                 .disabled(!model.linkState.isConnected)
@@ -185,7 +188,7 @@ struct ContactDetailView: View {
             }
         }
         .sheet(isPresented: $editing) {
-            EditContactView(contact: contact).environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
+            EditContactView(contact: contact).environment(\.appModel, AppModel.shared).environment(\.router, Router.shared).appTheme()
         }
     }
 
@@ -201,6 +204,7 @@ struct ContactDetailView: View {
 struct AddContactView: View {
     @Environment(\.appModel) private var model
     @Environment(\.dismiss) private var dismiss
+    var initialPhone = ""
     @State private var name = ""
     @State private var phone = ""
     @State private var type = "mobile"
@@ -235,6 +239,9 @@ struct AddContactView: View {
                     }
                     .disabled(name.isEmpty || (phone.isEmpty && email.isEmpty))
                 }
+            }
+            .onAppear {
+                if phone.isEmpty && !initialPhone.isEmpty { phone = initialPhone }
             }
         }
     }

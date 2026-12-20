@@ -5,6 +5,8 @@ import TetherCore
 
 struct LinkView: View {
     @Environment(\.appModel) private var model
+    @Environment(\.router) private var router
+    var isSheet: Bool = false
     @State private var scanning = false
     @State private var confirmUnpair = false
     @State private var reporting = false
@@ -25,23 +27,31 @@ struct LinkView: View {
                     ) { scanning = true }
                 } else {
                     Section {
-                        HStack(spacing: 14) {
-                            Image(systemName: model.linkState.isConnected ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
-                                .font(.system(size: 34))
-                                .foregroundStyle(model.linkState.isConnected ? .teal : .secondary)
-                                .frame(width: 48)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(model.peerName).font(.headline)
-                                Text(stateLine).font(.subheadline).foregroundStyle(.secondary)
-                                if model.linkState == .searching {
-                                    Text("Open Tether on the Android phone and check that Bluetooth is enabled on both devices.")
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 14) {
+                                Image(systemName: model.linkState.isConnected ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
+                                    .font(.system(size: 34))
+                                    .foregroundStyle(model.linkState.isConnected ? Color.accentColor : .secondary)
+                                    .frame(width: 48)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(model.peerName).font(.headline)
+                                    Text(stateLine).font(.subheadline).foregroundStyle(.secondary)
+                                    if model.linkState == .searching {
+                                        Text("Open Simpol on the Android phone and check that Bluetooth is enabled on both devices.")
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
+                            }
+                            if model.status != nil && (model.linkState.isConnected || AppModel.demoMode) {
+                                PhoneStatusCompact(showSimNames: true)
+                                    .padding(.leading, 62)
                             }
                         }
                         .padding(.vertical, 6)
                         .accessibilityIdentifier("link.peer")
+                    } footer: {
+                        Text("Keep Simpol open in the app switcher so calls and messages stay connected.")
                     }
 
                     Section {
@@ -52,18 +62,10 @@ struct LinkView: View {
                         }
                         .accessibilityIdentifier("link.firstCall")
                     }
-
-                    Section {
-                        Label {
-                            Text("Tether keeps the link in the background and when the screen is locked. Swiping Tether away in the app switcher stops it until you open it again: iOS does not relaunch a force-quit app for Bluetooth.")
-                                .font(.footnote)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                        }
-                    }
                 }
 
                 SigningSection()
+                AppearanceSection()
 
                 if let s = model.status {
                     Section("Phone") {
@@ -75,7 +77,7 @@ struct LinkView: View {
                                 Text("SIM \(sim.slot + 1) · \(sim.name)")
                             }
                         }
-                        LabeledContent("Default phone app", value: s.dialer ? String(localized: "Tether") : String(localized: "Not set"))
+                        LabeledContent("Default phone app", value: s.dialer ? String(localized: "Simpol") : String(localized: "Not set"))
                         LabeledContent("Wireless debugging", value: s.adbWifi ? String(localized: "On") : String(localized: "Off"))
                     }
                     CallSimSection(sims: s.sims)
@@ -143,14 +145,14 @@ struct LinkView: View {
                             Text("Call audio is not available on this Android phone: it needs Android 11 or later. Calls are still answered, placed and ended here, but you hear and speak on the Android phone.")
                                 .font(.footnote).foregroundStyle(.orange)
                         } else if s.helper.audioBlocked {
-                            Text("This Android phone's software gives Tether no call audio (the call sounds like silence to it). Calls are still answered, placed and ended here, but you hear and speak on the Android phone. A system update, or a self-test during a call that hears the call, turns call audio back on. If calls on the phone itself have no sound either, restart the phone once.")
+                            Text("This Android phone's software gives Simpol no call audio (the call sounds like silence to it). Calls are still answered, placed and ended here, but you hear and speak on the Android phone. A system update, or a self-test during a call that hears the call, turns call audio back on. If calls on the phone itself have no sound either, restart the phone once.")
                                 .font(.footnote).foregroundStyle(.orange)
                         }
                         if s.helper.stoppedWithoutWifi {
                             Text("No call audio right now: the Android phone is not on Wi-Fi, so it cannot start its audio helper (Wireless debugging needs Wi-Fi). Connect it to Wi-Fi, or set up TCP debugging on it (Setup).")
                                 .font(.footnote).foregroundStyle(.orange)
                         } else if s.helper.stopsWithoutWifi {
-                            Text("Call audio stops if the Android phone leaves Wi-Fi. To keep it, turn on USB debugging there: Tether › Call audio › Turn on USB debugging.")
+                            Text("Call audio stops if the Android phone leaves Wi-Fi. To keep it, turn on USB debugging there: Simpol › Call audio › Turn on USB debugging.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         if s.helper.stopsOnUsbUnplug {
@@ -213,7 +215,7 @@ struct LinkView: View {
                         if let mic = s.helper.mic {
                             Text(CallAudioRows.micFooter(mic))
                         } else if CallAudioRows.showsMicToggle(s) {
-                            Text("Off is safest: on some Android phones muting their microphone also mutes your voice for the other side. When it is on, Tether checks during each call and turns the mute off if your voice does not get through.")
+                            Text("Off is safest: on some Android phones muting their microphone also mutes your voice for the other side. When it is on, Simpol checks during each call and turns the mute off if your voice does not get through.")
                         }
                     }
                 }
@@ -250,6 +252,8 @@ struct LinkView: View {
                         Button("Unpair", role: .destructive) { confirmUnpair = true }
                             .accessibilityIdentifier("link.unpair")
                     }
+                } footer: {
+                    Text("Based on Tether (MIT)")
                 }
                 #if DEBUG
                 DeveloperSection()
@@ -283,16 +287,26 @@ struct LinkView: View {
             #endif
             }
             .navigationTitle("Link")
+            .toolbar {
+                if isSheet {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { router.closeLink() }
+                            .accessibilityIdentifier("link.close")
+                    }
+                }
+            }
+            .modifier(LinkTabCapsulesModifier(enabled: !isSheet))
             .navigationDestination(isPresented: $reporting) { ProblemReportView() }
             .onAppear { model.refreshNet() }
             .onChangeCompat(of: model.linkState.isConnected) { up in if up { model.refreshNet() } }
-            // Full screen: nothing of the Link tab shows around or behind the camera.
+            // Full screen: nothing of Link shows around or behind the camera.
             .fullScreenCover(isPresented: $scanning) {
                 PairingView { code in
                     scanning = false
                     if let code { model.pair(code) }
                 }
                 .environment(\.appModel, AppModel.shared)
+                .appTheme()
             }
             .confirmationDialog("Forget the Android phone and delete synced data from this iPhone?", isPresented: $confirmUnpair,
                                 titleVisibility: .visible) {
@@ -303,12 +317,70 @@ struct LinkView: View {
 
     private var stateLine: String {
         switch model.linkState {
-        case .connected(let t): String(localized: "Connected over \(t == "l2cap" ? "L2CAP" : "GATT")")
+        case .connected: String(localized: "Connected")
         case .connecting, .handshaking: String(localized: "Connecting…")
         case .searching: model.isPaired ? String(localized: "Searching for Android phone…") : String(localized: "Not paired")
         case .poweredOff: String(localized: "Bluetooth is off")
-        case .unauthorized: String(localized: "Allow Bluetooth for Tether in Settings")
+        case .unauthorized: String(localized: "Allow Bluetooth for Simpol in Settings")
         case .unpaired: String(localized: "Not paired")
+        }
+    }
+}
+
+private struct LinkTabCapsulesModifier: ViewModifier {
+    let enabled: Bool
+    func body(content: Content) -> some View {
+        if enabled { content.floatingCapsules(tab: .link, showConnection: false) } else { content }
+    }
+}
+
+/// Appearance section in Link: System / Light / Dark and Accent colour.
+private struct AppearanceSection: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        @Perception.Bindable var theme = theme
+        Section("Appearance") {
+            Picker("Theme", selection: $theme.appearance) {
+                ForEach(AppAppearance.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .accessibilityIdentifier("link.appearance")
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Accent colour")
+                HStack(spacing: 14) {
+                    ForEach(AppAccent.allCases) { accent in
+                        let selected = theme.accent == accent
+                        Button {
+                            theme.accent = accent
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(accent.color)
+                                    .frame(width: 30, height: 30)
+                                if selected {
+                                    Circle()
+                                        .strokeBorder(Color(.systemBackground), lineWidth: 2)
+                                        .frame(width: 24, height: 24)
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(accent == .graphite ? Color(.systemBackground) : .white)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(accent.title))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("link.accent.\(accent.rawValue)")
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(.vertical, 4)
         }
     }
 }
@@ -379,7 +451,7 @@ private struct FirstCallView: View {
     private var readiness: LocalizedStringKey {
         guard model.linkState.isConnected else { return "Reconnect to the SIM phone to check call setup." }
         guard let status = model.liveStatus else { return "Waiting for call setup from the SIM phone." }
-        if !status.dialer { return "Set Tether as the default phone app on the SIM phone before testing." }
+        if !status.dialer { return "Set Simpol as the default phone app on the SIM phone before testing." }
         if status.helper.audioUnavailable || status.helper.audioBlocked {
             return "You can control calls here. Call audio stays on the SIM phone."
         }
@@ -397,9 +469,6 @@ private struct SetupGuideSection: View {
     let linkState: TetherLink.State
     let scan: () -> Void
 
-    /// The app's own teal (Assets › AccentColor), as on every other screen.
-    private let accent = Color("AccentColor")
-
     private var bluetoothUnavailable: Bool { linkState == .poweredOff || linkState == .unauthorized }
 
     var body: some View {
@@ -408,9 +477,9 @@ private struct SetupGuideSection: View {
                 Image(systemName: "personalhotspot")
                     .font(.title2.weight(.semibold))
                     .imageScale(.large)
-                    .foregroundStyle(accent)
+                    .foregroundStyle(Color.accentColor)
                     .padding(12)
-                    .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
                     .accessibilityHidden(true)
 
                 Text("Connect your Android phone")
@@ -423,7 +492,7 @@ private struct SetupGuideSection: View {
 
                 Label(status, systemImage: bluetoothUnavailable ? "exclamationmark.circle.fill" : "link")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(bluetoothUnavailable ? Color.orange : accent)
+                    .foregroundStyle(bluetoothUnavailable ? Color.orange : Color.accentColor)
 
                 if linkState == .poweredOff {
                     Text("Turn on Bluetooth in Settings on this device before pairing.")
@@ -434,19 +503,16 @@ private struct SetupGuideSection: View {
                 Button(action: scan) {
                     Label("Scan Pairing Code", systemImage: "qrcode.viewfinder")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.black)
                         .multilineTextAlignment(.center)
                         .padding(.vertical, 6)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(accent)
                 .accessibilityIdentifier("link.scan")
 
                 if linkState == .unauthorized, let settingsURL = URL(string: UIApplication.openSettingsURLString) {
                     Link("Open Settings", destination: settingsURL)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(accent)
                 }
             }
             .padding(20)
@@ -457,12 +523,12 @@ private struct SetupGuideSection: View {
         }
 
         Section {
-            step(1, title: "Set up Tether on Android",
-                 detail: "On the phone with the SIM, install Tether and complete its setup.")
+            step(1, title: "Set up Simpol on Android",
+                 detail: "On the phone with the SIM, install Simpol and complete its setup.")
             step(2, title: "Show the pairing code",
-                 detail: "In Tether on Android, tap Pair iPhone. The QR code is available for five minutes.")
+                 detail: "In Simpol on Android, tap Pair iPhone. The QR code is available for five minutes.")
             step(3, title: "Scan with this device",
-                 detail: "Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Cellular. You can also enter the code manually from the scanner.")
+                 detail: "Keep both phones nearby. Scan it here, or point this iPhone's Camera at it and tap Open in Simpol. You can also enter the code manually from the scanner.")
         } header: {
             Text("Set up")
         } footer: {
@@ -475,10 +541,10 @@ private struct SetupGuideSection: View {
         HStack(alignment: .top, spacing: 12) {
             Text(number.formatted())
                 .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(accent)
+                .foregroundStyle(Color.accentColor)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(accent.opacity(0.12), in: Capsule())
+                .background(Color.accentColor.opacity(0.12), in: Capsule())
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.subheadline.weight(.semibold))
@@ -659,7 +725,7 @@ struct ProblemReportView: View {
                 Text("Phone numbers, names, message text, e-mail, addresses and keys are removed. Read it before you post it.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .padding(.horizontal).padding(.vertical, 8).frame(maxWidth: .infinity)
-                    .background(Color(.systemGroupedBackground))
+                    .background(.ultraThinMaterial)
             }
         }
         .task { await build() }
@@ -669,7 +735,7 @@ struct ProblemReportView: View {
     private func build() async {
         let (text, created) = await ProblemReportBuilder.text(model: model)
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd-HHmm"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Tether problem report \(f.string(from: created)).txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Simpol problem report \(f.string(from: created)).txt")
         try? text.write(to: url, atomically: true, encoding: .utf8)
         report = text
         file = url
@@ -703,7 +769,7 @@ struct BlockedListView: View {
                 if model.blockLists.system == true {
                     Text("This is the Android phone's own block list: it refuses these calls and messages itself, whichever device you use.")
                 } else {
-                    Text("Tether rejects these calls and does not forward these messages to your devices.")
+                    Text("Simpol rejects these calls and does not forward these messages to your devices.")
                 }
             }
         }
@@ -741,7 +807,7 @@ struct PhoneLinksSection: View {
         } header: {
             Text("Numbers in other apps")
         } footer: {
-            Text("Copy contacts puts the Android phone's contacts in a \"Tether\" group in this iPhone's Contacts, kept up to date, so the Phone app, Siri and caller ID show their names; numbers already in your own contacts are left out. Switching it off deletes exactly those copies. Calls made here also appear in the Phone app's Recents; tapping one calls back through the Android phone. To call numbers you tap in other apps, choose this app in Settings › Apps › Default Apps › Calling (needs a paid Apple developer account), or use the \"Call with\" shortcut in the Shortcuts app.")
+            Text("Copy contacts puts the Android phone's contacts in a \"Simpol\" group in this iPhone's Contacts, kept up to date, so the Phone app, Siri and caller ID show their names; numbers already in your own contacts are left out. Switching it off deletes exactly those copies. Calls made here also appear in the Phone app's Recents; tapping one calls back through the Android phone. To call numbers you tap in other apps, choose this app in Settings › Apps › Default Apps › Calling (needs a paid Apple developer account), or use the \"Call with\" shortcut in the Shortcuts app.")
         }
     }
 }
@@ -785,9 +851,9 @@ enum CallAudioRows {
 
     static func micFooter(_ mic: String) -> String {
         switch micChoice(mic) {
-        case "mute": return String(localized: "Muting works on some phones only: on others it also mutes your voice for the other side. Tether checks during each call and turns the mute off if your voice does not get through.")
+        case "mute": return String(localized: "Muting works on some phones only: on others it also mutes your voice for the other side. Simpol checks during each call and turns the mute off if your voice does not get through.")
         case "open": return String(localized: "The Android phone's microphone stays in the call: the other side may hear your voice twice, and the room around the phone.")
-        default: return String(localized: "Tether puts the call in Android's redirect audio mode: the Android phone's own microphone and earpiece leave the call, so the other side hears only this iPhone. Tether checks that both directions still work and keeps the microphone on where the phone does not allow it.")
+        default: return String(localized: "Simpol puts the call in Android's redirect audio mode: the Android phone's own microphone and earpiece leave the call, so the other side hears only this iPhone. Simpol checks that both directions still work and keeps the microphone on where the phone does not allow it.")
         }
     }
 
@@ -870,7 +936,7 @@ struct PhoneToolsSection: View {
                 } label: { Label("Ringer", systemImage: "bell") }
                 .disabled(!model.linkState.isConnected)
                 if status.dnd == false {
-                    Text("Silent needs Do Not Disturb access for Tether on the Android phone.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Silent needs Do Not Disturb access for Simpol on the Android phone.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
             if let e = model.phoneToolError { Text(e).font(.footnote).foregroundStyle(.red) }
@@ -917,14 +983,11 @@ struct PairingView: View {
     @State private var cameraState: QRScanner.State = .starting
     @State private var completed = false
 
-    /// The app's own teal (Assets › AccentColor), as on every other screen.
-    private let accent = Color("AccentColor")
-
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("Scan the code shown in Tether on the Android phone.")
+                    Text("Scan the code shown in Simpol on the Android phone.")
                         .font(.body)
                         .foregroundStyle(.secondary)
 
@@ -943,7 +1006,6 @@ struct PairingView: View {
                     Button { openManualEntry() } label: {
                         Label("Enter Code Manually", systemImage: "keyboard")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(.black)
                             .multilineTextAlignment(.center)
                             .padding(.vertical, 6)
                             .frame(maxWidth: .infinity)
@@ -955,15 +1017,12 @@ struct PairingView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity, alignment: .top)
             }
-            .background(Color.black.ignoresSafeArea())
             .navigationTitle("Scan Pairing Code")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) }.accessibilityIdentifier("pairing.cancel") }
             }
         }
-        .tint(accent)
-        .environment(\.colorScheme, .dark)
         .onChangeCompat(of: scenePhase) { phase in
             if phase == .active, cameraState == .permissionDenied,
                AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
@@ -975,7 +1034,7 @@ struct PairingView: View {
                 manual = false
                 if let code { finish(code) }
             }
-            .tint(accent)
+            .appTheme()
         }
         #if DEBUG
         .onAppear {
@@ -995,7 +1054,7 @@ struct PairingView: View {
                             .accessibilityHidden(true)
                         if cameraState == .ready {
                             RoundedRectangle(cornerRadius: 24)
-                                .strokeBorder(accent, lineWidth: 3)
+                                .strokeBorder(Color.accentColor, lineWidth: 3)
                                 .aspectRatio(1, contentMode: .fit)
                                 .padding(36)
                                 .allowsHitTesting(false)
@@ -1003,7 +1062,7 @@ struct PairingView: View {
                         }
                     }
                     if cameraState == .starting {
-                        ProgressView("Starting camera…").tint(accent)
+                        ProgressView("Starting camera…").tint(Color.accentColor)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 24))
@@ -1018,7 +1077,7 @@ struct PairingView: View {
 
     private func cameraMessage(_ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: "camera.fill").font(.title2).foregroundStyle(accent).accessibilityHidden(true)
+            Image(systemName: "camera.fill").font(.title2).foregroundStyle(Color.accentColor).accessibilityHidden(true)
             Text(title).font(.headline)
             Text(detail).font(.callout).foregroundStyle(.secondary)
         }
@@ -1037,7 +1096,7 @@ struct PairingView: View {
     private func scan(_ text: String) {
         guard !manual && !completed else { return }
         guard let code = PairingCode.parse(text) else {
-            error = String(localized: "That is not a Tether pairing code.")
+            error = String(localized: "That is not a Simpol pairing code.")
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             return
         }
@@ -1092,7 +1151,7 @@ struct ManualPairingView: View {
                         Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.orange)
                             .accessibilityIdentifier("pairing.manual.error")
                     } else {
-                        Text("Paste a pairing link or type the code from Tether on your Android phone.")
+                        Text("Paste a pairing link or type the code from Simpol on your Android phone.")
                     }
                 }
             }
@@ -1111,7 +1170,7 @@ struct ManualPairingView: View {
 
     private func use() {
         if let code = PairingCode.parse(trimmedCode) { done(code) }
-        else { error = String(localized: "That is not a Tether pairing code.") }
+        else { error = String(localized: "That is not a Simpol pairing code.") }
     }
 }
 

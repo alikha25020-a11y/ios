@@ -81,8 +81,27 @@ class TetherUITestCase: XCTestCase {
 
     // MARK: places
 
-    /// One of the five tabs, by its English name.
+    /// One of the tabs, by its English name (Link opens from the gear button on iPhone, or its tab on iPad).
     func openTab(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        if name == "Link" || name == "اتصال" {
+            if element("link.list").exists && element("link.list").isHittable { return }
+            let gear = element("link.open")
+            if gear.exists && gear.isHittable {
+                tap(gear, file: file, line: line)
+                return
+            }
+            if app.tabBars.buttons[name].exists {
+                tap(app.tabBars.buttons[name], file: file, line: line)
+                return
+            }
+            tap(gear, file: file, line: line)
+            return
+        }
+        let closeLink = element("link.close")
+        if closeLink.exists && closeLink.isHittable {
+            tap(closeLink, file: file, line: line)
+            waitGone(closeLink, file: file, line: line)
+        }
         tap(app.tabBars.buttons[name], file: file, line: line)
     }
 

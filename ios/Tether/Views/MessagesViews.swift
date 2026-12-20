@@ -198,7 +198,7 @@ struct MessagesView: View {
                         .accessibilityIdentifier("messages.edit")
                     }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     if selecting {
                         Button { finishSelecting() } label: { Text("Done").fontWeight(.semibold) }
                             .accessibilityIdentifier("messages.done")
@@ -206,6 +206,7 @@ struct MessagesView: View {
                         Button { hideKeyboard(); composing = true } label: { Image(systemName: "square.and.pencil") }
                             .disabled(!model.linkState.isConnected)
                             .accessibilityIdentifier("messages.compose")
+                        LinkGearButton()
                     }
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
@@ -227,12 +228,13 @@ struct MessagesView: View {
                 }
             }
             .navigationDestination(for: Int64.self) { ThreadView(thread: $0) }
+            .floatingCapsules(tab: .messages)
             .sheet(isPresented: $composing, onDismiss: { composeTo = "" }) {
                 ComposeView(initialTo: composeTo) { thread in
                     composing = false
                     if let thread { path = [thread] }
                 }
-                .environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
+                .environment(\.appModel, AppModel.shared).environment(\.router, Router.shared).appTheme()
             }
             .onChangeCompat(of: router.openThread) { t in
                 if let t { finishSelecting(); path = [t]; router.openThread = nil }
@@ -533,13 +535,13 @@ struct ThreadView: View {
             Text(chosen.count == 1 ? LocalizedStringKey("This message will be deleted from your Android phone and all your devices.")
                  : LocalizedStringKey("These messages will be deleted from your Android phone and all your devices."))
         }
-        .sheet(item: $selectingText) { SelectTextView(text: $0.body) }
+        .sheet(item: $selectingText) { SelectTextView(text: $0.body).appTheme() }
         .sheet(item: $forwarding) { draft in
             ComposeView(initialBody: draft.body) { sentTo in
                 forwarding = nil
                 if let sentTo { Router.shared.open(thread: sentTo) }
             }
-            .environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
+            .environment(\.appModel, AppModel.shared).environment(\.router, Router.shared).appTheme()
         }
         .confirmationDialog(name, isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Conversation", role: .destructive) { model.deleteConversation(thread); dismiss() }
@@ -647,6 +649,7 @@ struct BubbleShape: Shape {
 struct Bubble: View {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.appModel) private var model
+    @Environment(\.theme) private var theme
     let message: Sms
     var tail = true
     var reactions: [ReactionMark] = []
@@ -688,7 +691,7 @@ struct Bubble: View {
         let mine = !message.incoming
         // The shape is drawn in left-to-right coordinates; in right-to-left layouts the sides swap.
         let onRight = (direction == .leftToRight) == mine
-        let rich = RichTextCache.shared.entry(for: message, mine: mine)
+        let rich = RichTextCache.shared.entry(for: message, mine: mine, accent: theme.accent.color, accentKey: theme.accent.rawValue)
         VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
             if reactionBar {
                 ReactionBar(current: reactions.first { $0.mine }?.emoji, pick: choose)
@@ -700,7 +703,7 @@ struct Bubble: View {
                     // The text's own direction (Persian / English) decides its alignment, whatever the app language.
                     .environment(\.layoutDirection, rich.parsed.rightToLeft ? .rightToLeft : .leftToRight)
                     .multilineTextAlignment(.leading)
-                    .tint(mine ? .white : Color("AccentColor"))
+                    .tint(mine ? .white : theme.accent.color)
                     .padding(.horizontal, 13).padding(.vertical, 8)
                     .foregroundStyle(mine ? .white : .primary)
                     .background(mine ? Color.green : Color(.systemGray5), in: BubbleShape(mine: onRight, tail: tail))
@@ -828,7 +831,7 @@ private struct SelectableRow: ViewModifier {
         HStack(spacing: 8) {
             if selecting {
                 Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.title3)
-                    .foregroundStyle(picked ? Color("AccentColor") : Color.secondary)
+                    .foregroundStyle(picked ? Color.accentColor : Color.secondary)
             }
             content.allowsHitTesting(!selecting)
         }
@@ -908,7 +911,7 @@ private struct ReactionBar: View {
             ForEach(Tapback.allCases, id: \.self) { t in
                 Button { pick(t) } label: {
                     Text(verbatim: t.emoji).font(.title2).frame(width: 42, height: 40)
-                        .background(current == t.emoji ? Color("AccentColor").opacity(0.35) : Color.clear, in: Circle())
+                        .background(current == t.emoji ? Color.accentColor.opacity(0.28) : Color.clear, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(current == t.emoji ? .isSelected : [])
