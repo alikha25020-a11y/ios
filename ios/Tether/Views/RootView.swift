@@ -7,6 +7,9 @@ struct RootView: View {
     @Environment(\.router) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The Link sheet is still on screen (also while it slides away): iOS drops a full-screen cover presented meanwhile.
+    @State private var linkSheetUp = false
+
     private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
     static func badgeText(_ count: Int) -> String? {
@@ -23,6 +26,7 @@ struct RootView: View {
         let showCall = model.showCallScreen && hasCall
         let showingLinkSheet = isPhone && router.tab == .link && !showCall
         let showUssdMain = model.showUssd && !showingLinkSheet
+        let showCallCover = showCall && !linkSheetUp
 
         let tabSelection: Binding<Router.Tab> = isPhone
             ? Binding(
@@ -82,8 +86,10 @@ struct RootView: View {
                 .environment(\.appModel, AppModel.shared)
                 .environment(\.router, Router.shared)
                 .appTheme()
+                .onAppear { linkSheetUp = true }
+                .onDisappear { linkSheetUp = false }
         }
-        .fullScreenCover(isPresented: Binding(get: { showCall },
+        .fullScreenCover(isPresented: Binding(get: { showCallCover },
                                               set: { model.showCallScreen = $0 })) {
             // Presented content does not always inherit environment objects: pass them explicitly.
             // InCallView stays dark as in iOS.

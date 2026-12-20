@@ -88,15 +88,15 @@ jobs:
           b=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           xcrun simctl install "$id" "$app"; for p in microphone contacts; do xcrun simctl privacy "$id" grant $p "$b" || true; done
           mkdir -p out/shots
-          shot() { n=$1; shift; xcrun simctl terminate "$id" "$b" 2>/dev/null || true; xcrun simctl launch "$id" "$b" -TetherDemo "$@" > /dev/null; sleep 9; xcrun simctl io "$id" screenshot "out/shots/$n.png"; }
-          xcrun simctl ui "$id" appearance dark; shot warmup -TetherDemoRecents; rm out/shots/warmup.png
-          shot call-dialing -TetherDemoCall -TetherDemoDialing
-          shot call-active -TetherDemoCall
-          shot call-keypad -TetherDemoCall -TetherDemoKeypad
-          shot recents -TetherDemoRecents; shot keypad -TetherDemoKeypad 254; shot contacts -TetherDemoContacts; shot messages -TetherDemoMessages
-          shot link -TetherDemoPhoneTools; shot favourites
-          shot recents-fa -TetherDemoRecents -AppleLanguages '(fa)' -AppleLocale fa_IR; shot call-fa -TetherDemoCall -AppleLanguages '(fa)' -AppleLocale fa_IR
-          xcrun simctl ui "$id" appearance light; shot recents-light -TetherDemoRecents; shot keypad-light -TetherDemoKeypad
+          shot() { n=$1; shift; xcrun simctl terminate "$id" "$b" 2>/dev/null || true; xcrun simctl launch "$id" "$b" -TetherDemo -TetherDemoQuiet "$@" > /dev/null; sleep 9; xcrun simctl io "$id" screenshot "out/shots/$n.png"; }
+          xcrun simctl ui "$id" appearance dark; L="-TetherDemoLinked"; shot warmup $L -TetherDemoRecents; rm out/shots/warmup.png
+          shot call-dialing $L -TetherDemoCall -TetherDemoDialing
+          shot call-active $L -TetherDemoCall
+          shot call-keypad $L -TetherDemoCall -TetherDemoKeypad
+          shot call-over-link -TetherDemoCall
+          shot call-fa $L -TetherDemoCall -AppleLanguages '(fa)' -AppleLocale fa_IR
+          shot recents $L -TetherDemoRecents; shot keypad $L -TetherDemoKeypad 254; shot link $L -TetherDemoPhoneTools
+          shot recents-fa $L -TetherDemoRecents -AppleLanguages '(fa)' -AppleLocale fa_IR
           (cd out/shots && for f in *.png; do sips -Z 1400 "$f" > /dev/null; done; ls -la)
       - uses: actions/upload-artifact@v7
         with:
