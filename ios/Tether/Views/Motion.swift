@@ -75,12 +75,12 @@ extension View {
 
     /// Marks an avatar / row element as the source for a zoom navigation transition on iOS 18+.
     func zoomSource<ID: Hashable>(id: ID, in namespace: Namespace.ID) -> some View {
-        modifier(ZoomSourceModifier(id: id, in: namespace))
+        modifier(ZoomSourceModifier(id: id, namespace: namespace))
     }
 
     /// Presents a pushed detail screen with the system zoom transition from `sourceID` on iOS 18+.
     func zoomDestination<ID: Hashable>(id: ID, in namespace: Namespace.ID) -> some View {
-        modifier(ZoomDestinationModifier(id: id, in: namespace))
+        modifier(ZoomDestinationModifier(id: id, namespace: namespace))
     }
 
     /// Numeric text transition (e.g. call status to duration and ticking seconds), disabled when Reduce Motion is on.
