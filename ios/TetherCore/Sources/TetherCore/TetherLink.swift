@@ -223,7 +223,7 @@ public final class TetherLink: NSObject {
         }
     }
 
-    /// A connect still pending after 10 s while the app runs is renewed (the timer does not run while suspended).
+    /// A connect still pending after 10 s (plus its start delay) while the app runs is renewed (the timer does not run while suspended).
     private var connectWatchdog: DispatchWorkItem?
 
     /// didConnect came for the current connect (a nil-error disconnect before it is our own cancellation).
@@ -238,7 +238,18 @@ public final class TetherLink: NSObject {
         if r.forget { peripheral = nil; connectedThisAttempt = false }
     }
 
-    private func connect(_ p: CBPeripheral) {
+    /// The paired phone refused for now: try again after a pause. A timer alone does not run while the app is suspended,
+    /// and then nothing would wake it until it is opened, so iOS itself holds the delayed connect.
+    private func retryLater(_ reason: String, seconds: Int) {
+        let p = peripheral
+        disconnect(reason: reason)
+        if let p, central.state == .poweredOn { connect(p, startDelay: seconds) }
+        state = .searching   // waiting to retry, not still handshaking
+        scheduleRetry(after: Double(seconds))
+    }
+
+    /// - Parameter startDelay: Seconds iOS waits before it starts connecting (0: at once).
+    private func connect(_ p: CBPeripheral, startDelay: Int = 0) {
         peripheral = p
         p.delegate = self
         state = .connecting
@@ -251,11 +262,15 @@ public final class TetherLink: NSObject {
             self.startIfReady()
         }
         connectWatchdog = w
-        queue.asyncAfter(deadline: .now() + 10, execute: w)
+        queue.asyncAfter(deadline: .now() + 10 + Double(startDelay), execute: w)
         // Never times out: iOS keeps it pending until the Android phone is in range, also while we are suspended.
         // No CBConnectPeripheralOptionEnableAutoReconnect: without the isReconnecting delegate variant iOS
         // rejects the connect with "One or more parameters were invalid". Our own retry re-issues connect().
-        central.connect(p, options: [CBConnectPeripheralOptionNotifyOnDisconnectionKey: false])
+        var options: [String: Any] = [CBConnectPeripheralOptionNotifyOnDisconnectionKey: false]
+        #if os(iOS)
+        if startDelay > 0 { options[CBConnectPeripheralOptionStartDelayKey] = startDelay }
+        #endif
+        central.connect(p, options: options)
     }
 
     private func disconnect(reason: String) {
@@ -502,14 +517,10 @@ public final class TetherLink: NSObject {
                     // The Android phone does not (currently) accept this iPhone. Keep our keys – the Android phone may only be
                     // busy with a test or restoring – but back off instead of retrying every 2 s.
                     delegate?.link(self, didFail: "The Android phone does not recognise this iPhone. If you unpaired it there, pair again.")
-                    disconnect(reason: "rejected 2")
-                    state = .searching   // waiting to retry, not still handshaking
-                    scheduleRetry(after: 60)
+                    retryLater("rejected 2", seconds: 60)
                     return
                 case 4:
-                    disconnect(reason: "peripheral busy")
-                    state = .searching   // waiting to retry, not still handshaking
-                    scheduleRetry(after: 5)
+                    retryLater("peripheral busy", seconds: 5)
                     return
                 default:
                     break

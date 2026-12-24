@@ -52,6 +52,20 @@ jobs:
           ditto "$app" "work/Payload/$(basename "$app")"
           (cd work && zip -qry "../dist/iPhone-unsigned.ipa" Payload)
           shasum -a 256 dist/*.ipa
+      - name: Test app
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          (cd ios/Probe && xcodegen generate --quiet)
+          (cd ios/Probe && xcodebuild -project SimpolTest.xcodeproj -scheme SimpolTest -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build -skipMacroValidation CODE_SIGNING_ALLOWED=NO build -quiet) 2>&1 | tee ios/Probe/build.log || {
+            grep -E "error:" ios/Probe/build.log | sort -u | head -8 | cut -c1-400 | sed 's/^/::error title=test app build::/'; exit 1; }
+          app=ios/Probe/build/Build/Products/Release-iphoneos/SimpolTest.app
+          rm -rf work-probe
+          mkdir -p work-probe/Payload dist
+          ditto "$app" "work-probe/Payload/$(basename "$app")"
+          (cd work-probe && zip -qry "../dist/SimpolTest-unsigned.ipa" Payload)
+          shasum -a 256 dist/SimpolTest-unsigned.ipa
       - uses: actions/upload-artifact@v7
         with:
           name: iPhone-unsigned
