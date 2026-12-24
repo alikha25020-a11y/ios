@@ -15,23 +15,30 @@ concurrency:
   group: ios
   cancel-in-progress: true
 jobs:
-  build:
+  # Beside the build, on the other kind of Mac: neither waits for the other. A failed test does not stop the build; its
+  # message becomes an annotation, which can be read without signing in.
+  tests:
+    if: ${{ github.event_name == 'push' || inputs.tests }}
     runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Core tests
+        run: |
+          set -o pipefail
+          swift test --package-path ios/TetherCore 2>&1 | tee test.log || {
+            grep -E "error:|XCTAssert|Fatal" test.log | sort -u | head -8 | cut -c1-400 | sed 's/^/::error title=core test::/'; exit 1; }
+          echo "::notice title=core tests::$(grep -E 'Executed .* tests' test.log | tail -1)"
+  # An Intel Mac: on 2026-12-24 GitHub had no free arm64 one three times in a row.
+  build:
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # As upstream's CI: the tests with the runner's default Xcode, the app with the newest one. A failed test does not stop the
-      # build; its message becomes an annotation, which can be read without signing in.
-      - name: Core tests
-        id: tests
-        if: ${{ github.event_name == 'push' || inputs.tests }}
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          swift test --package-path ios/TetherCore 2>&1 | tee test.log || {
-            grep -E "error:|XCTAssert|Fatal" test.log | sort -u | head -8 | cut -c1-400 | sed 's/^/::error title=core test::/'; exit 1; }
       - name: Newest Xcode
         run: |
           x=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
