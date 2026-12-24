@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
@@ -73,8 +73,10 @@ jobs:
           retention-days: 14
           if-no-files-found: error
   # Pictures of the main screens from the Simulator (demo data of the Debug build), to compare with Apple's own app.
+  # Only for a commit with [shots] in its message (or a manual run): a second Mac makes the wait longer when few are free.
   shots:
-    runs-on: macos-15
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]') }}
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
